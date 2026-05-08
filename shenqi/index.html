@@ -1,0 +1,119 @@
+
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>24點大挑戰</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f0f2f5; touch-action: manipulation; -webkit-user-select: none; }
+        .card-num { transition: all 0.2s; shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .used { opacity: 0.2; transform: scale(0.9); pointer-events: none; filter: grayscale(1); }
+        .btn-op { active: bg-blue-100; transition: background 0.1s; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white rounded-[2rem] shadow-2xl p-8 w-full max-w-md border border-gray-100">
+        <div class="flex justify-between items-center mb-8">
+            <h1 class="text-3xl font-black text-gray-800">24點遊戲</h1>
+            <div class="bg-blue-600 text-white px-5 py-2 rounded-full font-bold text-lg">積分: <span id="score">0</span></div>
+        </div>
+
+        <div id="cards" class="grid grid-cols-4 gap-4 mb-8"></div>
+
+        <div class="bg-gray-50 rounded-3xl p-6 mb-8 min-h-[100px] flex flex-col items-center justify-center border-2 border-dashed border-gray-200">
+            <div id="expr-display" class="text-3xl font-bold text-blue-600 tracking-wider text-center">點擊開始</div>
+            <div class="text-[12px] text-gray-400 mt-3 font-bold uppercase">請用完四個數字且各一次</div>
+        </div>
+
+        <div class="grid grid-cols-6 gap-2 mb-4">
+            <button onclick="addOp('+')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">+</button>
+            <button onclick="addOp('-')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">-</button>
+            <button onclick="addOp('*')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">×</button>
+            <button onclick="addOp('/')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">÷</button>
+            <button onclick="addOp('(')" class="btn-op bg-blue-50 py-4 rounded-2xl font-bold text-2xl text-blue-600">(</button>
+            <button onclick="addOp(')')" class="btn-op bg-blue-50 py-4 rounded-2xl font-bold text-2xl text-blue-600">)</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 mb-8">
+            <button onclick="backspace()" class="bg-orange-100 text-orange-700 font-bold py-4 rounded-2xl active:scale-95 transition">刪除</button>
+            <button onclick="reset()" class="bg-gray-100 text-gray-600 font-bold py-4 rounded-2xl active:scale-95 transition">重置</button>
+            <button onclick="check()" class="bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-100 active:scale-95 transition">判定</button>
+        </div>
+
+        <button onclick="newGame()" class="w-full bg-blue-600 text-white font-bold py-5 rounded-2xl text-xl shadow-xl shadow-blue-100 active:scale-95 transition">換一題</button>
+    </div>
+
+    <script>
+        let score = 0, currentNums = [], history = [], solutions = [];
+        const display = document.getElementById('expr-display');
+
+        function newGame() {
+            let found = false;
+            while(!found) {
+                const nums = Array.from({length:4}, () => Math.floor(Math.random()*10)+1);
+                if(solve(nums).length > 0) { currentNums = nums; found = true; }
+            }
+            reset(); render();
+        }
+
+        function render() {
+            const container = document.getElementById('cards');
+            container.innerHTML = '';
+            const usedIdx = history.filter(h => h.type === 'num').map(h => h.idx);
+            currentNums.forEach((n, i) => {
+                const div = document.createElement('div');
+                div.className = `card-num h-20 bg-white border-2 border-gray-100 rounded-2xl flex items-center justify-center text-3xl font-black text-gray-800 ${usedIdx.includes(i) ? 'used' : 'active:bg-blue-50'}`;
+                div.textContent = n;
+                div.onclick = () => { if(!usedIdx.includes(i)) addNum(n, i); };
+                container.appendChild(div);
+            });
+            document.getElementById('score').textContent = score;
+        }
+
+        function addNum(n, i) { history.push({type:'num', val:n, idx:i}); update(); }
+        function addOp(op) { history.push({type:'op', val:op}); update(); }
+        function backspace() { history.pop(); update(); }
+        function reset() { history = []; update(); }
+
+        function update() {
+            const str = history.map(h => h.val).join('');
+            display.textContent = str ? str.replace(/\*/g,'×').replace(/\//g,'÷') : '點擊卡片';
+            display.className = str ? "text-3xl font-bold text-blue-600 tracking-wider text-center" : "text-3xl font-bold text-gray-300 tracking-wider text-center";
+            render();
+        }
+
+        function check() {
+            const numsUsed = history.filter(h => h.type === 'num');
+            if(numsUsed.length < 4) return alert("必須用完所有數字！");
+            try {
+                const expr = history.map(h => h.val).join('');
+                if(Math.abs(eval(expr) - 24) < 0.0001) {
+                    alert("正確！積分+10"); score += 10; newGame();
+                } else { alert("結果不是24，再試試！"); }
+            } catch(e) { alert("算式格式錯誤！"); }
+        }
+
+        function solve(ns) {
+            const res = [];
+            const f = (a) => {
+                if(a.length === 1) { if(Math.abs(a[0].v - 24) < 0.001) res.push(a[0].e); return; }
+                for(let i=0; i<a.length; i++) {
+                    for(let j=0; j<a.length; j++) {
+                        if(i===j) continue;
+                        const next = a.filter((_,k) => k!==i && k!==j);
+                        f([...next, {v:a[i].v+a[j].v, e:`(${a[i].e}+${a[j].e})`}]);
+                        f([...next, {v:a[i].v-a[j].v, e:`(${a[i].e}-${a[j].e})`}]);
+                        f([...next, {v:a[i].v*a[j].v, e:`(${a[i].e}*${a[j].e})`}]);
+                        if(a[j].v!==0) f([...next, {v:a[i].v/a[j].v, e:`(${a[i].e}/${a[j].e})`}]);
+                    }
+                }
+            };
+            f(ns.map(n => ({v:n, e:n.toString()})));
+            return res;
+        }
+        newGame();
+    </script>
+</body>
+</html>
