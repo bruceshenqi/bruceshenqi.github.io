@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>24點限時大挑戰 - 全球即時排行版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f0f2f5; touch-action: manipulation; -webkit-user-select: none; }
+        .card-num { transition: all 0.2s; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .used { opacity: 0.2; transform: scale(0.9); pointer-events: none; filter: grayscale(1); }
+        .btn-op { active: bg-blue-100; transition: background 0.1s; }
+        #leaderboard-modal, #admin-modal, #confirm-modal, #edit-player-modal { backdrop-blur: 8px; transition: opacity 0.3s ease; }
+        .timer-bar { transition: width 1s linear; }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+        .timer-low { animation: pulse 0.5s infinite; color: #ef4444; }
+        .rank-enter { animation: slideIn 0.4s ease-out forwards; }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        .hidden-view { display: none !important; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+    
+    <!-- 主首頁視窗 -->
+    <div id="home-view" class="bg-white rounded-[2.5rem] shadow-2xl p-10 w-full max-w-md border border-gray-100 text-center">
+        <div class="text-7xl mb-6">🔢</div>
+        <h1 class="text-4xl font-black text-gray-800 mb-2">24點大挑戰</h1>
+        <p class="text-gray-400 font-bold mb-10 tracking-widest">限時一分鐘，挑戰腦力極限</p>
+        
+        <div class="space-y-4">
+            <button onclick="showView('game')" class="w-full bg-blue-600 text-white font-bold py-5 rounded-2xl text-xl shadow-xl active:scale-95 transition flex items-center justify-center gap-3">
+                <span>🎮 開始遊戲</span>
+            </button>
+            <button onclick="toggleLeaderboard(true)" class="w-full bg-amber-400 text-amber-900 font-bold py-5 rounded-2xl text-xl shadow-lg active:scale-95 transition flex items-center justify-center gap-3">
+                <span>🏆 排行榜</span>
+            </button>
+        </div>
+        
+        <p class="mt-8 text-blue-600 font-bold text-sm bg-blue-50 py-2 px-4 rounded-full inline-block">💡 正確計算出 24 即可得分</p>
+    </div>
+
+    <!-- 遊戲進行視窗 -->
+    <div id="game-view" class="hidden-view bg-white rounded-[2.5rem] shadow-2xl p-8 w-full max-w-md border border-gray-100 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-full h-2 bg-gray-100">
+            <div id="timer-progress" class="h-full bg-blue-500 timer-bar" style="width: 100%"></div>
+        </div>
+        <div class="flex justify-between items-start mb-6 mt-2">
+            <div>
+                <h1 class="text-3xl font-black text-gray-800">24點遊戲</h1>
+                <div id="timer-display" class="text-lg font-bold text-blue-600 mt-1">剩餘: 60s</div>
+            </div>
+            <div class="flex flex-col items-end">
+                <div class="bg-blue-600 text-white px-5 py-2 rounded-full font-bold text-lg shadow-lg">積分: <span id="score">0</span></div>
+            </div>
+        </div>
+        <div id="cards" class="grid grid-cols-4 gap-4 mb-8"></div>
+        <div class="bg-gray-50 rounded-3xl p-6 mb-8 min-h-[120px] flex flex-col items-center justify-center border-2 border-dashed border-gray-200">
+            <div id="expr-display" class="text-3xl font-bold text-blue-600 tracking-wider text-center">準備好了嗎？</div>
+            <div class="text-[12px] text-gray-400 mt-3 font-bold uppercase tracking-widest">請組合數字等於 24</div>
+        </div>
+        <div class="grid grid-cols-6 gap-2 mb-4">
+            <button onclick="addOp('+')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">+</button>
+            <button onclick="addOp('-')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">-</button>
+            <button onclick="addOp('*')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">×</button>
+            <button onclick="addOp('/')" class="btn-op bg-gray-100 py-4 rounded-2xl font-bold text-2xl text-gray-700">÷</button>
+            <button onclick="addOp('(')" class="btn-op bg-blue-50 py-4 rounded-2xl font-bold text-2xl text-blue-600">(</button>
+            <button onclick="addOp(')')" class="btn-op bg-blue-50 py-4 rounded-2xl font-bold text-2xl text-blue-600">)</button>
+        </div>
+        <div class="grid grid-cols-4 gap-3 mb-6">
+            <button onclick="backspace()" class="bg-orange-100 text-orange-700 font-bold py-4 rounded-2xl active:scale-95 transition text-sm">刪除</button>
+            <button onclick="reset()" class="bg-gray-100 text-gray-600 font-bold py-4 rounded-2xl active:scale-95 transition text-sm">重置</button>
+            <button onclick="skipQuestion()" class="bg-indigo-100 text-indigo-700 font-bold py-4 rounded-2xl active:scale-95 transition text-sm">換題</button>
+            <button onclick="check()" id="btn-check" class="bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition text-sm">判定</button>
+        </div>
+        <button onclick="confirmGoHome()" class="w-full py-3 text-gray-400 font-bold text-sm hover:text-gray-600 transition">← 回到主頁</button>
+    </div>
+
+    <!-- 離開確認彈窗 -->
+    <div id="confirm-modal" class="fixed inset-0 bg-black/60 z-[100] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-[2rem] p-8 w-full max-w-xs text-center shadow-2xl">
+            <h3 class="text-xl font-bold mb-4">確定要離開嗎？</h3>
+            <p class="text-gray-500 mb-6 text-sm">離開後目前的比賽分數將不被列入計算。</p>
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="closeConfirm()" class="bg-gray-100 py-3 rounded-xl font-bold text-gray-600">取消</button>
+                <button onclick="showView('home')" class="bg-red-500 py-3 rounded-xl font-bold text-white">確定離開</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 結算彈窗 -->
+    <div id="finish-modal" class="fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-md">
+        <div class="bg-white rounded-[2.5rem] w-full max-w-sm p-8 text-center shadow-2xl scale-in">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-black text-gray-800 mb-2">挑戰結束！</h2>
+            <p class="text-gray-500 mb-6 text-lg">本次得分：<span id="final-score" class="text-blue-600 font-black text-3xl">0</span></p>
+            <div id="name-input-section" class="hidden bg-amber-50 p-6 rounded-3xl mb-6 border border-amber-100">
+                <p class="text-sm text-amber-700 font-bold mb-3">恭喜進入排行榜！請留下姓名：</p>
+                <input type="text" id="player-name" maxlength="8" placeholder="你的大名" 
+                    class="w-full border-2 border-white rounded-xl p-4 text-center font-bold shadow-inner outline-none focus:ring-2 focus:ring-amber-300">
+            </div>
+            <div class="flex flex-col gap-3">
+                <button onclick="submitResult()" class="w-full bg-blue-600 text-white font-bold py-4 rounded-2xl text-lg shadow-xl hover:bg-blue-700 transition">確定並查看榜單</button>
+                <button onclick="showView('home')" class="w-full py-3 text-gray-400 font-bold">回到主頁</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 排行榜彈窗 -->
+    <div id="leaderboard-modal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-[2.5rem] w-full max-w-sm overflow-hidden shadow-2xl">
+            <div class="bg-amber-400 p-8 text-center relative">
+                <button onclick="toggleLeaderboard(false)" class="absolute top-6 right-6 text-amber-900 font-bold text-xl">✕</button>
+                <h2 class="text-2xl font-black text-amber-900 tracking-tight">🏆 全球五強英雄榜</h2>
+            </div>
+            <div class="p-6">
+                <div id="leaderboard-list" class="space-y-3 min-h-[280px]"></div>
+                <div class="grid grid-cols-2 gap-3 mt-6">
+                    <button onclick="showView('home')" class="bg-gray-100 text-gray-600 font-bold py-4 rounded-2xl">回到主頁</button>
+                    <button onclick="restartChallenge()" class="bg-blue-600 text-white font-bold py-4 rounded-2xl shadow-lg">開始挑戰</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理員驗證彈窗 -->
+    <div id="admin-modal" class="fixed inset-0 bg-black/80 z-[70] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-[2rem] w-full max-w-xs p-8 shadow-2xl text-center">
+            <h3 class="text-xl font-black text-gray-800 mb-4">管理員驗證</h3>
+            <p class="text-xs text-gray-400 mb-4">請輸入密碼以啟動管理模式</p>
+            <input type="password" id="admin-password" placeholder="請輸入密碼" class="w-full border-2 border-gray-100 rounded-xl p-4 mb-4 text-center outline-none">
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="closeAdmin()" class="bg-gray-100 py-3 rounded-xl font-bold text-gray-500">取消</button>
+                <button id="admin-login-btn" onclick="verifyAdmin()" class="bg-red-500 py-3 rounded-xl font-bold text-white">進入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 修改玩家資料彈窗 (管理員用) -->
+    <div id="edit-player-modal" class="fixed inset-0 bg-black/80 z-[110] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-[2rem] w-full max-w-xs p-8 shadow-2xl text-center">
+            <h3 class="text-xl font-black text-gray-800 mb-6">修改玩家資料</h3>
+            <div class="text-left mb-4">
+                <label class="text-xs font-bold text-gray-400 ml-2">玩家名稱</label>
+                <input type="text" id="new-name-input" maxlength="8" placeholder="輸入新名稱" class="w-full border-2 border-gray-100 rounded-xl p-4 mt-1 text-center font-bold outline-none focus:border-blue-400">
+            </div>
+            <div class="text-left mb-6">
+                <label class="text-xs font-bold text-gray-400 ml-2">累積積分</label>
+                <input type="number" id="new-score-input" placeholder="輸入新分數" class="w-full border-2 border-gray-100 rounded-xl p-4 mt-1 text-center font-bold outline-none focus:border-blue-400">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="closeEditPlayer()" class="bg-gray-100 py-3 rounded-xl font-bold text-gray-500">取消</button>
+                <button onclick="savePlayerData()" class="bg-emerald-500 py-3 rounded-xl font-bold text-white shadow-lg">儲存更新</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理員控制按鈕 -->
+    <button id="admin-toggle-btn" onclick="handleAdminToggle()" class="fixed bottom-6 left-1/2 -translate-x-1/2 px-6 py-2 bg-slate-200 text-slate-500 text-sm font-bold rounded-full shadow-sm hover:bg-slate-300 hover:text-slate-700 transition z-40">
+        ⚙️ 管理員模式
+    </button>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, getDoc, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 從環境中讀取 Firebase 設定
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : '24-game-live-v1';
+
+        let user = null, score = 0, currentNums = [], history = [];
+        let timeLeft = 60, timerInterval = null, isGameActive = false;
+        let top5Players = [];
+        let isAdmin = false; 
+        let editingUserId = null;
+
+        // 初始化身份驗證
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.warn("驗證失敗:", err.message);
+            }
+        };
+
+        onAuthStateChanged(auth, (u) => {
+            user = u;
+            if (user) {
+                syncLeaderboard();
+            }
+        });
+
+        initAuth();
+
+        // 管理員邏輯
+        window.handleAdminToggle = () => {
+            if (isAdmin) logoutAdmin();
+            else openAdmin();
+        };
+
+        window.openAdmin = () => {
+            document.getElementById('admin-modal').classList.remove('hidden');
+        };
+
+        window.closeAdmin = () => document.getElementById('admin-modal').classList.add('hidden');
+
+        window.verifyAdmin = () => {
+            const pwd = document.getElementById('admin-password').value;
+            if (pwd === '2015') {
+                isAdmin = true;
+                showToast("🔐 管理員模式已啟動", true);
+                updateAdminUI();
+                closeAdmin();
+                renderLeaderboard(top5Players.slice(0, 5));
+            } else {
+                showToast("❌ 密碼錯誤");
+            }
+            document.getElementById('admin-password').value = '';
+        };
+
+        window.logoutAdmin = () => {
+            isAdmin = false;
+            updateAdminUI();
+            showToast("🔓 已離開管理模式", true);
+            renderLeaderboard(top5Players.slice(0, 5));
+        };
+
+        function updateAdminUI() {
+            const btn = document.getElementById('admin-toggle-btn');
+            if (isAdmin) {
+                btn.textContent = "🔓 關閉管理模式";
+                btn.className = "fixed bottom-6 left-1/2 -translate-x-1/2 px-6 py-2 bg-red-100 text-red-600 text-sm font-bold rounded-full shadow-sm z-40";
+            } else {
+                btn.textContent = "⚙️ 管理員模式";
+                btn.className = "fixed bottom-6 left-1/2 -translate-x-1/2 px-6 py-2 bg-slate-200 text-slate-500 text-sm font-bold rounded-full shadow-sm z-40";
+            }
+        }
+
+        // 同步即時排行榜
+        function syncLeaderboard() {
+            if (!user) return;
+            const q = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+            onSnapshot(q, (snapshot) => {
+                const players = [];
+                snapshot.forEach(doc => players.push({ id: doc.id, ...doc.data() }));
+                // 照分數由高到低排序
+                players.sort((a, b) => b.score - a.score);
+                top5Players = players; 
+                renderLeaderboard(top5Players.slice(0, 5));
+            }, (err) => {
+                console.warn("排行讀取失敗");
+            });
+        }
+
+        function renderLeaderboard(players) {
+            const list = document.getElementById('leaderboard-list');
+            if(!list) return;
+            list.innerHTML = '';
+            players.forEach((p, index) => {
+                const isMe = user && p.userId === user.uid;
+                const div = document.createElement('div');
+                div.className = `rank-enter flex justify-between items-center p-4 rounded-2xl ${isMe ? 'bg-blue-50 ring-2 ring-blue-100' : 'bg-gray-50'}`;
+                const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}`;
+                
+                let adminControls = isAdmin ? `
+                    <div class="flex gap-2 mt-1">
+                        <button onclick="openEditPlayer('${p.id}', '${p.name}', ${p.score})" class="text-blue-500 text-[10px] font-bold bg-blue-100 px-2 py-1 rounded">修改</button>
+                        <button onclick="deleteEntry('${p.id}')" class="text-red-500 text-[10px] font-bold bg-red-100 px-2 py-1 rounded">刪除</button>
+                    </div>` : '';
+
+                div.innerHTML = `
+                    <div class="flex items-center gap-4 flex-1">
+                        <span class="w-6 font-black text-amber-600 text-lg text-center">${medal}</span>
+                        <div class="flex flex-col">
+                            <span class="font-bold text-gray-700 text-base leading-tight">${p.name || '匿名高手'}</span>
+                            ${adminControls}
+                        </div>
+                    </div>
+                    <span class="font-black text-blue-600 text-xl">${p.score}</span>`;
+                list.appendChild(div);
+            });
+        }
+
+        // 視窗切換邏輯
+        window.showView = (view) => {
+            document.querySelectorAll('#home-view, #game-view').forEach(v => v.classList.add('hidden-view'));
+            document.querySelectorAll('#finish-modal, #leaderboard-modal, #confirm-modal, #edit-player-modal').forEach(m => m.classList.add('hidden'));
+            if(view === 'home') { 
+                document.getElementById('home-view').classList.remove('hidden-view'); 
+                isGameActive = false; 
+                if(timerInterval) clearInterval(timerInterval); 
+            } else if(view === 'game') { 
+                document.getElementById('game-view').classList.remove('hidden-view'); 
+                startGame(); 
+            }
+        };
+
+        window.startGame = () => { 
+            score = 0; timeLeft = 60; isGameActive = true; 
+            document.getElementById('score').textContent = "0"; 
+            newGame(); startTimer(); 
+        };
+
+        function startTimer() { 
+            const timerBar = document.getElementById('timer-progress'); 
+            const timerText = document.getElementById('timer-display'); 
+            if(timerInterval) clearInterval(timerInterval); 
+            timerInterval = setInterval(() => { 
+                timeLeft--; 
+                timerText.textContent = `剩餘: ${timeLeft}s`; 
+                timerBar.style.width = `${(timeLeft/60)*100}%`; 
+                if(timeLeft <= 0) endGame(); 
+            }, 1000); 
+        }
+
+        function endGame() { 
+            clearInterval(timerInterval); 
+            isGameActive = false; 
+            document.getElementById('finish-modal').classList.remove('hidden'); 
+            document.getElementById('final-score').textContent = score; 
+            if(score > 0) {
+                document.getElementById('name-input-section').classList.remove('hidden'); 
+            }
+        }
+        
+        // 提交成績 (使用 addDoc 避免覆蓋舊紀錄)
+        window.submitResult = async () => { 
+            const nameSection = document.getElementById('name-input-section'); 
+            if (!nameSection.classList.contains('hidden')) { 
+                const nameInput = document.getElementById('player-name'); 
+                const playerName = nameInput.value.trim() || "幸運玩家";
+                try {
+                    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'leaderboard');
+                    await addDoc(colRef, { 
+                        name: playerName, 
+                        score: score, 
+                        userId: user.uid, 
+                        timestamp: Date.now() 
+                    }); 
+                } catch(e) {
+                    console.warn("無法存檔至雲端");
+                }
+            } 
+            document.getElementById('finish-modal').classList.add('hidden'); 
+            toggleLeaderboard(true); 
+        };
+
+        // 管理員修改與刪除功能
+        window.openEditPlayer = (id, name, s) => { 
+            if(!isAdmin) return; 
+            editingUserId = id; 
+            document.getElementById('new-name-input').value = name; 
+            document.getElementById('new-score-input').value = s; 
+            document.getElementById('edit-player-modal').classList.remove('hidden'); 
+        };
+
+        window.savePlayerData = async () => { 
+            if(!isAdmin || !editingUserId) return; 
+            try { 
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', editingUserId), { 
+                    name: document.getElementById('new-name-input').value, 
+                    score: parseInt(document.getElementById('new-score-input').value) 
+                }); 
+                showToast("✅ 更新成功", true); 
+                document.getElementById('edit-player-modal').classList.add('hidden'); 
+            } catch(e) { 
+                showToast("❌ 修改失敗"); 
+            } 
+        };
+
+        window.deleteEntry = async (id) => { 
+            if(!isAdmin) return; 
+            try { 
+                await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'leaderboard', id)); 
+                showToast("🗑️ 已移除", true); 
+            } catch(e) { 
+                showToast("❌ 刪除失敗"); 
+            } 
+        };
+
+        window.closeEditPlayer = () => document.getElementById('edit-player-modal').classList.add('hidden');
+        window.restartChallenge = () => { toggleLeaderboard(false); showView('game'); };
+        window.closeConfirm = () => document.getElementById('confirm-modal').classList.add('hidden');
+        window.confirmGoHome = () => { if(isGameActive) document.getElementById('confirm-modal').classList.remove('hidden'); else showView('home'); };
+
+        // 遊戲核心邏輯
+        function newGame() { 
+            let found = false; 
+            while(!found) { 
+                const ns = Array.from({length:4}, () => Math.floor(Math.random()*10)+1); 
+                if(solve(ns).length > 0) { currentNums = ns; found = true; } 
+            } 
+            window.reset(); 
+        }
+
+        window.addOp = (op) => { if(isGameActive) history.push({type:'op', val:op}); update(); };
+        function addNum(n, i) { history.push({type:'num', val:n, idx:i}); update(); }
+        window.backspace = () => { history.pop(); update(); };
+        window.reset = () => { history = []; update(); };
+        window.skipQuestion = () => { if(isGameActive) newGame(); };
+        window.toggleLeaderboard = (s) => document.getElementById('leaderboard-modal').classList.toggle('hidden', !s);
+        
+        function update() { 
+            const str = history.map(h => h.val).join(''); 
+            document.getElementById('expr-display').textContent = str ? str.replace(/\*/g,'×').replace(/\//g,'÷') : '計算中...'; 
+            render(); 
+        }
+
+        function render() { 
+            const container = document.getElementById('cards'); 
+            container.innerHTML = ''; 
+            const usedIdx = history.filter(h => h.type === 'num').map(h => h.idx); 
+            currentNums.forEach((n, i) => { 
+                const div = document.createElement('div'); 
+                div.className = `card-num h-20 bg-white border-2 border-gray-100 rounded-2xl flex items-center justify-center text-3xl font-black text-gray-800 ${usedIdx.includes(i) ? 'used' : 'active:bg-blue-50 cursor-pointer'}`; 
+                div.textContent = n; 
+                div.onclick = () => { if(isGameActive && !usedIdx.includes(i)) addNum(n, i); }; 
+                container.appendChild(div); 
+            }); 
+        }
+
+        window.check = () => { 
+            if(!isGameActive || history.filter(h => h.type === 'num').length < 4) return; 
+            try { 
+                // 使用 eval 計算算式，並判斷是否等於 24
+                if(Math.abs(eval(history.map(h => h.val).join('')) - 24) < 0.0001) { 
+                    score += 10; 
+                    document.getElementById('score').textContent = score; 
+                    showToast("🎉 正確！", true); 
+                    newGame(); 
+                } else showToast("不是24喔！"); 
+            } catch(e) { 
+                showToast("算式錯誤"); 
+            } 
+        };
+        
+        function showToast(m, s=false) { 
+            const t = document.createElement('div'); 
+            t.className = `fixed top-24 left-1/2 -translate-x-1/2 px-8 py-3 rounded-full text-white font-bold z-[150] shadow-xl ${s?'bg-emerald-500':'bg-gray-800'}`; 
+            t.textContent = m; 
+            document.body.appendChild(t); 
+            setTimeout(() => t.remove(), 1500); 
+        }
+
+        // 遞迴求解器，確保出的題目是有解的
+        function solve(ns) { 
+            const res = []; 
+            const f = (a) => { 
+                if(a.length === 1) { 
+                    if(Math.abs(a[0].v - 24) < 0.001) res.push(a[0].e); 
+                    return; 
+                } 
+                for(let i=0; i<a.length; i++) { 
+                    for(let j=0; j<a.length; j++) { 
+                        if(i===j) continue; 
+                        const next = a.filter((_,k) => k!==i && k!==j); 
+                        f([...next, {v:a[i].v+a[j].v, e:`(${a[i].e}+${a[j].e})`}]); 
+                        f([...next, {v:a[i].v-a[j].v, e:`(${a[i].e}-${a[j].e})`}]); 
+                        f([...next, {v:a[i].v*a[j].v, e:`(${a[i].e}*${a[j].e})`}]); 
+                        if(a[j].v!==0) f([...next, {v:a[i].v/a[j].v, e:`(${a[i].e}/${a[j].e})`}]); 
+                    } 
+                } 
+            }; 
+            f(ns.map(n => ({v:n, e:n.toString()}))); 
+            return res; 
+        }
+    </script>
+</body>
+</html>
